@@ -163,9 +163,14 @@ public class DownloadDialog extends DialogFragment
                 .getSortedStreamVideosList(context, info.getVideoStreams(),
                         info.getVideoOnlyStreams(), false, false));
 
-        final List<VideoStream> filteredVideoStreams = StreamFilters
+        List<VideoStream> filteredVideoStreams = StreamFilters
                 .filterVideoStreamsByPreferredLanguage(context, streamsList,
                         info.getAudioStreams());
+        // default on: choices that produce a file with the YouTube channel/date embedded
+        if (androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                .getBoolean("dinny_prefer_taggable_formats", true)) {
+            filteredVideoStreams = DownloadFormatFilter.preferTaggable(filteredVideoStreams);
+        }
 
         final int selectedStreamIndex = VideoStreamSelector.getDefaultResolutionIndex(
                 context, filteredVideoStreams);
@@ -775,19 +780,49 @@ public class DownloadDialog extends DialogFragment
 
     private volatile boolean okayBusy = false;
 
+    /**
+     * Runs UI work on the main thread, but only while this dialog is still attached: the storage
+     * work runs in the background and can finish after the dialog was closed (getContext()/getString()
+     * would then be null / throw, which crashed the app).
+     */
     private void onMain(final Runnable r) {
-        new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (isAdded() && getContext() != null) {
+                r.run();
+            }
+        });
     }
 
     private void showFailedDialog(@StringRes final int msg) {
-        onMain(() -> {
-            assureCorrectAppLanguage(getContext());
-            new AlertDialog.Builder(context)
-                    .setTitle(R.string.general_error)
-                    .setMessage(msg)
-                    .setNegativeButton(getString(R.string.ok), null)
-                    .create()
-                    .show();
+        final Context ctx = context; // set in onCreate; getContext() is null once detached
+        final String where = java.util.Arrays.toString(java.util.Arrays.copyOf(
+                new Throwable().getStackTrace(), Math.min(6, new Throwable().getStackTrace().length)));
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (ctx == null) {
+                return;
+            }
+            try {
+                // always visible in drawer > Recent errors so the cause can be found
+                org.schabi.newpipe.error.RecentErrors.recordNote(ctx, "Download dialog",
+                        ctx.getString(msg), where);
+            } catch (final Exception ignored) {
+                // diagnostics must never crash
+            }
+            try {
+                if (isAdded() && getContext() != null) {
+                    assureCorrectAppLanguage(getContext());
+                    new AlertDialog.Builder(getContext())
+                            .setTitle(R.string.general_error)
+                            .setMessage(msg)
+                            .setNegativeButton(R.string.ok, null)
+                            .create()
+                            .show();
+                } else {
+                    Toast.makeText(ctx.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                }
+            } catch (final Exception e) {
+                Log.e(TAG, "could not show the error dialog", e);
+            }
         });
     }
 
