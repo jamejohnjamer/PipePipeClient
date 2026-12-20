@@ -119,6 +119,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int ITEM_ID_HISTORY = -5;
     private static final int ITEM_ID_SETTINGS = 0;
     private static final int ITEM_ID_ABOUT = 1;
+    private static final int ITEM_ID_RECENT_ERRORS = 2;
 
     private static final int ORDER = 0;
 
@@ -339,6 +340,10 @@ public class MainActivity extends AppCompatActivity {
         drawerLayoutBinding.navigation.getMenu()
                 .add(R.id.menu_options_about_group, ITEM_ID_ABOUT, ORDER, R.string.tab_about)
                 .setIcon(R.drawable.ic_info_outline);
+        drawerLayoutBinding.navigation.getMenu()
+                .add(R.id.menu_options_about_group, ITEM_ID_RECENT_ERRORS, ORDER,
+                        "Recent errors")
+                .setIcon(R.drawable.ic_bug_report);
     }
 
     private boolean drawerItemSelected(final MenuItem item) {
@@ -421,6 +426,9 @@ public class MainActivity extends AppCompatActivity {
                 break;
             case ITEM_ID_ABOUT:
                 NavigationHelper.openAbout(this);
+                break;
+            case ITEM_ID_RECENT_ERRORS:
+                org.schabi.newpipe.error.RecentErrors.showDialog(this);
                 break;
         }
     }
@@ -540,7 +548,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onPause() {
+        org.schabi.newpipe.error.DiagSampler.stop();
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
+        org.schabi.newpipe.error.DiagSampler.start(this);
         assureCorrectAppLanguage(this);
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime(getApplicationContext()));
