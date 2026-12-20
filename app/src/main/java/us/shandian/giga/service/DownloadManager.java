@@ -49,7 +49,8 @@ public class DownloadManager {
 
     int mPrefMaxRetry;
     boolean mPrefMeteredDownloads;
-    private static final boolean QUEUE_LIMIT_ENABLED = true;
+    /** How many downloads may run at the same time (was hard-coded to 1). */
+    private static final int MAX_CONCURRENT_DOWNLOADS = 3;
     private boolean mSelfMissionsControl;
 
     StoredDirectoryHelper mMainStorageAudio;
@@ -74,6 +75,10 @@ public class DownloadManager {
         mPendingMissionsDir = getPendingDir(context);
 
         loadPendingMissions(context);
+
+        final Thread pruner = new Thread(this::pruneFinishedMissionsWithoutFile, "download-prune");
+        pruner.setDaemon(true);
+        pruner.start();
     }
 
     private static File getPendingDir(@NonNull Context context) {
@@ -105,25 +110,39 @@ public class DownloadManager {
     }
 
     /**
-     * Loads finished missions from the data source and forgets finished missions whose file does
-     * not exist anymore.
+     * Loads finished missions from the data source. The (slow, one query per file with SAF) check
+     * that the files still exist is NOT done here: this runs in the service's onCreate on the UI
+     * thread, and with many finished downloads it caused the ANR seen after every service restart.
+     * See {@link #pruneFinishedMissionsWithoutFile()}.
      */
     private ArrayList<FinishedMission> loadFinishedMissions() {
-        ArrayList<FinishedMission> finishedMissions = mFinishedMissionStore.loadFinishedMissions();
+        return mFinishedMissionStore.loadFinishedMissions();
+    }
 
-        // check if the files exists, otherwise, forget the download
-        for (int i = finishedMissions.size() - 1; i >= 0; i--) {
-            FinishedMission mission = finishedMissions.get(i);
-
-            if (!mission.storage.existsAsFile()) {
-                if (DEBUG) Log.d(TAG, "downloaded file removed: " + mission.storage.getName());
-
-                mFinishedMissionStore.deleteMission(mission);
-                finishedMissions.remove(i);
-            }
+    /** Forgets finished downloads whose file was removed. Runs on a background thread. */
+    private void pruneFinishedMissionsWithoutFile() {
+        final ArrayList<FinishedMission> snapshot;
+        synchronized (this) {
+            snapshot = new ArrayList<>(mMissionsFinished);
         }
 
-        return finishedMissions;
+        for (FinishedMission mission : snapshot) {
+            boolean exists;
+            try {
+                exists = mission.storage.existsAsFile(); // slow SAF query: outside the lock
+            } catch (Exception e) {
+                continue; // on any doubt keep the entry
+            }
+
+            if (!exists) {
+                if (DEBUG) Log.d(TAG, "downloaded file removed: " + mission.storage.getName());
+                synchronized (this) {
+                    if (mMissionsFinished.remove(mission)) {
+                        mFinishedMissionStore.deleteMission(mission);
+                    }
+                }
+            }
+        }
     }
 
     private void loadPendingMissions(Context ctx) {
@@ -260,7 +279,7 @@ public class DownloadManager {
                 return;
             }
 
-            boolean start = !QUEUE_LIMIT_ENABLED || getRunningMissionsCount() < 1;
+            boolean start = getRunningMissionsCount() < MAX_CONCURRENT_DOWNLOADS;
 
             if (canDownloadInCurrentNetwork() && start) {
                 mission.start();
@@ -273,7 +292,7 @@ public class DownloadManager {
         synchronized (this) {
             if (mission.running) return;
 
-            if (getRunningMissionsCount() > 0) {
+            if (getRunningMissionsCount() >= MAX_CONCURRENT_DOWNLOADS) {
                 mission.setEnqueued(true);
                 return;
             }
@@ -462,10 +481,10 @@ public class DownloadManager {
             if (mMissionsPending.size() < 1) return false;
             if (!canDownloadInCurrentNetwork()) return false;
 
-            if (QUEUE_LIMIT_ENABLED) {
-                for (DownloadMission mission : mMissionsPending)
-                    if (!mission.isFinished() && mission.running) return true;
-            }
+            int runningNow = 0;
+            for (DownloadMission mission : mMissionsPending)
+                if (!mission.isFinished() && mission.running) runningNow++;
+            if (runningNow >= MAX_CONCURRENT_DOWNLOADS) return true;
 
             boolean flag = false;
             for (DownloadMission mission : mMissionsPending) {
@@ -475,8 +494,8 @@ public class DownloadManager {
                 resumeMission(mission);
                 if (mission.errCode != ERROR_NOTHING) continue;
 
-                if (QUEUE_LIMIT_ENABLED) return true;
                 flag = true;
+                if (++runningNow >= MAX_CONCURRENT_DOWNLOADS) return true;
             }
 
             return flag;
@@ -525,7 +544,7 @@ public class DownloadManager {
                     mission.pause();
                 } else if (!mission.running && !isMetered && mission.enqueued) {
                     mission.start();
-                    if (QUEUE_LIMIT_ENABLED) break;
+                    if (getRunningMissionsCount() >= MAX_CONCURRENT_DOWNLOADS) break;
                 }
             }
         }
@@ -551,7 +570,15 @@ public class DownloadManager {
             DownloadMission pending = getPendingMission(storage);
 
             if (pending == null) {
-                if (getFinishedMissionIndex(storage) >= 0) return MissionState.Finished;
+                // Called from the UI thread: only compare in memory. The validating variant
+                // does file/SAF I/O for every finished mission while holding this lock, which
+                // blocks the main thread (ANR) whenever a download thread needs the same lock.
+                // Worst case a deleted file is reported as Finished -> harmless overwrite prompt.
+                for (int i = 0; i < mMissionsFinished.size(); i++) {
+                    if (mMissionsFinished.get(i).storage.equals(storage)) {
+                        return MissionState.Finished;
+                    }
+                }
             } else {
                 if (pending.isFinished()) {
                     return MissionState.Finished;// this never should happen (race-condition)
