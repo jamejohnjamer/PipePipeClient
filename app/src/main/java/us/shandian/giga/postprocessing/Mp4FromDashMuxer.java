@@ -22,6 +22,25 @@ class Mp4FromDashMuxer extends Postprocessing {
 
     int process(SharpStream out, SharpStream... sources) throws IOException {
         Mp4FromDashWriter muxer = new Mp4FromDashWriter(sources);
+        final us.shandian.giga.get.DownloadMission m = currentMission();
+        if (m != null) {
+            muxer.setTags(m.tagArtist, m.tagTitle, m.tagDate == null ? null : m.tagDate.substring(0, Math.min(10, m.tagDate.length())));
+        }
+        if (m != null) {
+            boolean dateSet = false;
+            if (m.tagDate != null) {
+                try {
+                    muxer.setCreationTimeUnixSeconds(
+                            java.time.Instant.parse(m.tagDate).getEpochSecond());
+                    dateSet = true;
+                } catch (final Exception ignored) {
+                    dateSet = false;
+                }
+            }
+            if (!dateSet) {
+                muxer.clearCreationTime(); // unknown publish date: do not show the download date
+            }
+        }
         muxer.parseSources();
         muxer.selectTracks(0, 0);
         muxer.build(out);
