@@ -45,6 +45,7 @@ class ErrorUtil {
          */
         @JvmStatic
         fun openActivity(context: Context, errorInfo: ErrorInfo) {
+            RecentErrors.record(context, errorInfo)
             context.startActivity(getErrorActivityIntent(context, errorInfo))
         }
 
@@ -135,6 +136,7 @@ class ErrorUtil {
          */
         @JvmStatic
         fun createNotification(context: Context, errorInfo: ErrorInfo) {
+            RecentErrors.record(context, errorInfo)
             if (!ErrorDisplayPolicy.shouldDisplay(context, errorInfo.impact)) return
             val notificationBuilder = NotificationCompat.Builder(
                 context, context.getString(R.string.error_report_channel_id)
@@ -189,6 +191,7 @@ class ErrorUtil {
         }
 
         private fun showSnackbar(context: Context, rootView: View?, errorInfo: ErrorInfo) {
+            RecentErrors.record(context, errorInfo)
             if (!ErrorDisplayPolicy.shouldDisplay(context, errorInfo.impact)) return
             if (rootView == null || findSuitableParent(rootView) == null) {
                 // fallback to showing a notification if no root view is available
