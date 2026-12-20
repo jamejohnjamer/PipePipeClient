@@ -232,6 +232,9 @@ object LocalDomPoTokenProvider {
                 appContext = context.applicationContext
             }
         }
+        // Original behaviour restored (my round-4 change made the token lazy; getState() then blocks the
+        // first request until the hidden WebView finished, which very likely caused "Sorry something went
+        // wrong, retry" on the first video pages). Warm up at start so the token is ready when needed.
         warmUp()
     }
 
