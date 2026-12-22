@@ -21,6 +21,19 @@ abstract class FeedDAO {
     @Query("DELETE FROM feed")
     abstract fun deleteAll(): Int
 
+    /** Per channel: videos uploaded since [since] that were never opened/marked (stream_state row missing). */
+    @Query(
+        """
+        SELECT f.subscription_id AS subscription_id, COUNT(*) AS new_count
+        FROM feed f
+        INNER JOIN streams s ON s.uid = f.stream_id
+        LEFT JOIN stream_state sst ON sst.stream_id = s.uid
+        WHERE sst.stream_id IS NULL AND s.upload_date >= :since
+        GROUP BY f.subscription_id
+        """
+    )
+    abstract fun getNewUploadCounts(since: OffsetDateTime): Flowable<List<SubscriptionNewCount>>
+
     @Query(
         """
         SELECT s.*, sst.progress_time
@@ -298,3 +311,9 @@ abstract class FeedDAO {
         @NotificationMode notificationMode: Int
     ): Flowable<List<SubscriptionEntity>>
 }
+
+/** Room query result (not a table): number of new uploads of one channel. */
+data class SubscriptionNewCount(
+    @androidx.room.ColumnInfo(name = "subscription_id") val subscriptionId: Long,
+    @androidx.room.ColumnInfo(name = "new_count") val newCount: Int
+)
