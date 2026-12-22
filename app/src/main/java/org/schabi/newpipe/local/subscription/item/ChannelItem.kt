@@ -15,7 +15,8 @@ class ChannelItem(
     val infoItem: ChannelInfoItem,
     val subscriptionId: Long = -1L,
     var itemVersion: ItemVersion = ItemVersion.NORMAL,
-    var gesturesListener: OnClickGesture<ChannelInfoItem>? = null
+    var gesturesListener: OnClickGesture<ChannelInfoItem>? = null,
+    val newCount: Int = 0
 ) : Item<GroupieViewHolder>() {
     override fun getId(): Long = if (subscriptionId == -1L) super.getId() else subscriptionId
 
@@ -57,6 +58,9 @@ class ChannelItem(
         if (itemVersion == ItemVersion.NORMAL && infoItem.streamCount >= 0) {
             val formattedVideoAmount = Localization.localizeStreamCount(context, infoItem.streamCount)
             details = Localization.concatenateStrings(details, formattedVideoAmount)
+        }
+        if (newCount > 0) {
+            details = "\u25CF $newCount new  \u2022  $details"
         }
         return details
     }
