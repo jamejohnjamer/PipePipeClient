@@ -384,6 +384,36 @@ public class DownloadMission extends Mission {
         }
     }
 
+    private transient long lastNoteTime = 0;
+    private transient int lastNoteCode = Integer.MIN_VALUE;
+
+    /**
+     * Diagnostics for "I have to pause and resume to finish": every download error (code, how far the
+     * download was, which error) goes to drawer > Recent errors. Same code within 30 s is skipped, so
+     * automatic retries cannot flood the list.
+     */
+    private void recordErrorNote(final int code, final Exception err) {
+        try {
+            final long now = System.currentTimeMillis();
+            if (code == lastNoteCode && now - lastNoteTime < 30_000L) {
+                return;
+            }
+            lastNoteCode = code;
+            lastNoteTime = now;
+            if (context == null) {
+                return;
+            }
+            final String name = storage == null ? "?" : String.valueOf(storage.getName());
+            final String summary = "error " + code + " at " + (length > 0 ? (done * 100 / length) : -1)
+                    + "% (" + done + "/" + length + " bytes), threads=" + (threads == null ? 0 : threads.length)
+                    + ", maxRetry=" + maxRetry + " : " + name;
+            final String detail = err == null ? "" : android.util.Log.getStackTraceString(err);
+            org.schabi.newpipe.error.RecentErrors.recordNote(context, "Download", summary, detail);
+        } catch (final Exception ignored) {
+            // diagnostics must never break the download
+        }
+    }
+
     public synchronized void notifyError(int code, Exception err) {
         Log.e(TAG, "notifyError() code = " + code, err);
         if (err != null && err.getCause() instanceof ErrnoException) {
@@ -412,6 +442,7 @@ public class DownloadMission extends Mission {
 
         errCode = code;
         errObject = err;
+        recordErrorNote(code, err);
 
         switch (code) {
             case ERROR_SSL_EXCEPTION:
