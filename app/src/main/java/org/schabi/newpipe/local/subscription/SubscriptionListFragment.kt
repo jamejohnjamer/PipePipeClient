@@ -56,6 +56,7 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
     private var searchView: SearchView? = null
 
     companion object {
+        private const val MENU_ID_OPEN_GROUP_FEED = 4713
         private const val ARG_GROUP_ID = "group_id"
         private const val ARG_GROUP_NAME = "group_name"
         @JvmStatic
@@ -115,9 +116,20 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
         disposables.dispose()
     }
 
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == MENU_ID_OPEN_GROUP_FEED) {
+            NavigationHelper.openFeedFragment(parentFragmentManager, groupId, groupName)
+            return true
+        }
+        return super.onOptionsItemSelected(item)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
         super.onCreateOptionsMenu(menu, inflater)
         inflater.inflate(R.menu.menu_subscription_list, menu)
+        if (groupId != FeedGroupEntity.GROUP_ALL_ID) {
+            menu.add(Menu.NONE, MENU_ID_OPEN_GROUP_FEED, Menu.NONE, "Open group feed (videos)")
+        }
 
         val searchItem = menu.findItem(R.id.action_search)
         searchView = searchItem?.actionView as? SearchView
@@ -178,12 +190,48 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
     }
 
 
+    private var newCounts: Map<Long, Int> = emptyMap()
+    private var lastEntities: List<org.schabi.newpipe.database.subscription.SubscriptionEntity> = emptyList()
+
+    private fun rebuildItems() {
+        val sorted = lastEntities.sortedWith(
+            compareByDescending<org.schabi.newpipe.database.subscription.SubscriptionEntity> { newCounts[it.uid] ?: 0 }
+                .thenBy { it.name?.lowercase() ?: "" }
+        )
+        updateSubscriptions(
+            sorted.map { entity ->
+                ChannelItem(
+                    entity.toChannelInfoItem(),
+                    entity.uid,
+                    ChannelItem.ItemVersion.MINI,
+                    null,
+                    newCounts[entity.uid] ?: 0
+                )
+            }
+        )
+    }
+
     private fun loadSubscriptions() {
         if (_binding == null) return
         hideErrorPanel()
 
-        listQuery.set(
-            subscriptionManager.getSubscriptionsForGroup(
+        // channels with unseen uploads of the last 7 days: shown first, with a "N new" label
+        disposables.add(
+            NewPipeDatabase.getInstance(requireContext()).feedDAO()
+                .getNewUploadCounts(java.time.OffsetDateTime.now().minusDays(7))
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(
+                    { list ->
+                        newCounts = list.associate { it.subscriptionId to it.newCount }
+                        if (_binding != null) rebuildItems()
+                    },
+                    { }
+                )
+        )
+
+        disposables.add(
+            subscriptionManager.getSubscriptions(
                 currentGroupId = groupId,
                 filterQuery = currentQuery
             )
@@ -191,16 +239,8 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(
                     { subscriptions ->
-                        val channelItems = subscriptions.map { entity ->
-                            ChannelItem(
-                                entity.toChannelInfoItem(),
-                                entity.uid,
-                                ChannelItem.ItemVersion.MINI
-                            )
-                        }
-                        hasChannels = channelItems.isNotEmpty()
-                        binding.recyclerView.visibility = View.VISIBLE
-                        updateSubscriptions(channelItems)
+                        lastEntities = subscriptions
+                        rebuildItems()
                     },
                     { error ->
                         val info = ErrorInfo(error, UserAction.SUBSCRIPTION_GET, "Loading subscriptions")
