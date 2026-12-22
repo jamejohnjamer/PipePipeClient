@@ -154,7 +154,7 @@ public class FinishedMissionStore extends SQLiteOpenHelper {
         mission.kind = kind.charAt(0);
 
         try {
-            mission.storage = new StoredFileHelper(context,null, Uri.parse(path), "");
+            mission.storage = StoredFileHelper.lightweight(context, null, Uri.parse(path), "", null, null);
         } catch (Exception e) {
             Log.e("FinishedMissionStore", "failed to load the storage path of: " + path, e);
             mission.storage = new StoredFileHelper(null, path, "", "");
