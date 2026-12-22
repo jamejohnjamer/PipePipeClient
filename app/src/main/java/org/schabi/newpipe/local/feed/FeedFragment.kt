@@ -702,6 +702,8 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
 
     override fun hideLoading() {
         super.hideLoading()
+        feedBinding.loadingProgressText.visibility = View.GONE
+        feedBinding.loadingProgressBar.visibility = View.GONE
         feedBinding.itemsList.animate(true, 0)
         feedBinding.refreshRootView.animate(true, 200)
         feedBinding.swipeRefreshLayout.isRefreshing = false
@@ -717,7 +719,7 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
 
     override fun handleResult(result: FeedState) {
         when (result) {
-            is FeedState.ProgressState -> handleProgressState()
+            is FeedState.ProgressState -> handleProgressState(result)
             is FeedState.LoadedState -> handleLoadedState(result)
             is FeedState.ErrorState -> if (handleErrorState(result)) return
         }
@@ -732,9 +734,38 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
         feedBinding.swipeRefreshLayout.isRefreshing = false
     }
 
-    private fun handleProgressState() {
-        // progress is shown by the notification, only show the pull-to-refresh indicator here
+    /** Remembers that a refresh was running, to show a summary when it ends. */
+    private var refreshWasRunning = false
+    private var refreshTotal = 0
+    private var refreshStartedAt = 0L
+
+    private fun handleProgressState(progressState: FeedState.ProgressState) {
+        showLoading()
         feedBinding.swipeRefreshLayout.isRefreshing = true
+        feedBinding.loadingProgressText.visibility = View.VISIBLE
+        feedBinding.loadingProgressBar.visibility = View.VISIBLE
+        if (!refreshWasRunning) {
+            refreshWasRunning = true
+            refreshStartedAt = System.currentTimeMillis()
+        }
+        if (progressState.maxProgress > 0) refreshTotal = progressState.maxProgress
+
+        val isIndeterminate = progressState.currentProgress == -1 &&
+            progressState.maxProgress == -1
+
+        feedBinding.loadingProgressText.text = if (!isIndeterminate) {
+            "Refreshing channels ${progressState.currentProgress}/${progressState.maxProgress}"
+        } else if (progressState.progressMessage > 0) {
+            getString(progressState.progressMessage)
+        } else {
+            "∞/∞"
+        }
+
+        feedBinding.loadingProgressBar.isIndeterminate = isIndeterminate ||
+            (progressState.maxProgress > 0 && progressState.currentProgress == 0)
+        feedBinding.loadingProgressBar.progress = progressState.currentProgress
+
+        feedBinding.loadingProgressBar.max = progressState.maxProgress
     }
 
     private fun showInfoItemDialog(item: StreamInfoItem) {
@@ -783,6 +814,18 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
 
     @SuppressLint("StringFormatMatches")
     private fun handleLoadedState(loadedState: FeedState.LoadedState) {
+        if (refreshWasRunning) {
+            // always tell the user what the refresh did (it used to end silently)
+            refreshWasRunning = false
+            val seconds = (System.currentTimeMillis() - refreshStartedAt) / 1000
+            val failed = loadedState.notLoadedCount + loadedState.itemsErrors.size
+            val summary = "Feed refresh finished: $refreshTotal channels checked in ${seconds}s" +
+                if (failed > 0) ", $failed could not be loaded (long-press the date line to see which)" else ", all loaded"
+            context?.let {
+                android.widget.Toast.makeText(it, summary, android.widget.Toast.LENGTH_LONG).show()
+                org.schabi.newpipe.error.RecentErrors.recordNote(it, "Feed refresh", summary, "")
+            }
+        }
         val itemVersion = when (getItemViewMode(requireContext())) {
             ItemViewMode.GRID -> StreamItem.ItemVersion.GRID
             ItemViewMode.CARD -> StreamItem.ItemVersion.CARD
