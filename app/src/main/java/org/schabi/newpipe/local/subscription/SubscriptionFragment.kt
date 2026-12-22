@@ -353,7 +353,13 @@ class SubscriptionFragment : BaseStateFragment<SubscriptionState>() {
     private val listenerFeedGroups = object : OnClickGesture<Item<*>>() {
         override fun selected(selectedItem: Item<*>?) {
             when (selectedItem) {
-                is FeedGroupCardItem -> NavigationHelper.openFeedFragment(fm, selectedItem.groupId, selectedItem.name)
+                is FeedGroupCardItem ->
+                if (selectedItem.groupId == FeedGroupEntity.GROUP_ALL_ID) {
+                    NavigationHelper.openFeedFragment(fm, selectedItem.groupId, selectedItem.name)
+                } else {
+                    // channels of the group first (with "N new" labels); feed is in its menu
+                    NavigationHelper.openFeedChannelsFragment(fm, selectedItem.groupId, selectedItem.name)
+                }
                 is FeedGroupAddItem -> FeedGroupDialog.newInstance().show(fm, null)
             }
         }
