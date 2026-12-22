@@ -102,6 +102,51 @@ public class StreamItemAdapter<T extends Stream, U extends Stream> extends BaseA
                 convertView, parent, false);
     }
 
+    /** Size of the download at this row (video + its merged audio when there is one), or -1. */
+    private long effectiveSize(final int position) {
+        final long own = streamsWrapper.getSizeInBytes(position);
+        if (own <= 0) {
+            return -1;
+        }
+        final SecondaryStreamHelper<U> secondary = secondaryStreams == null ? null
+                : secondaryStreams.get(position);
+        return secondary == null ? own : own + Math.max(0, secondary.getSizeInBytes());
+    }
+
+    /** Leading number of a resolution such as "720p60" -> 720, or -1. */
+    private static int tierOf(final VideoStream v) {
+        final String r = v.getResolution();
+        if (r == null) {
+            return -1;
+        }
+        int i = 0;
+        while (i < r.length() && Character.isDigit(r.charAt(i))) {
+            i++;
+        }
+        try {
+            return i == 0 ? -1 : Integer.parseInt(r.substring(0, i));
+        } catch (final NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** Position of the smallest known download inside one resolution tier, or -1. */
+    private int minPositionForTier(final int tier) {
+        int best = -1;
+        long bestSize = Long.MAX_VALUE;
+        for (int i = 0; i < getCount(); i++) {
+            final T candidate = getItem(i);
+            if (candidate instanceof VideoStream && tierOf((VideoStream) candidate) == tier) {
+                final long size = effectiveSize(i);
+                if (size > 0 && size < bestSize) {
+                    bestSize = size;
+                    best = i;
+                }
+            }
+        }
+        return best;
+    }
+
     private View getCustomView(final int position, final View view, final ViewGroup parent,
                                final boolean isDropdownItem) {
         View convertView = view;
@@ -172,6 +217,30 @@ public class StreamItemAdapter<T extends Stream, U extends Stream> extends BaseA
             sizeView.setVisibility(View.VISIBLE);
         } else {
             sizeView.setVisibility(View.GONE);
+        }
+
+        // Colour code ONLY the smallest download of the 480p, 720p and 1080p tiers (size known)
+        if (sizeView.getTag(R.id.stream_size) == null) {
+            sizeView.setTag(R.id.stream_size, sizeView.getCurrentTextColor());
+            qualityView.setTag(R.id.stream_quality, qualityView.getCurrentTextColor());
+        }
+        int highlight = 0;
+        if (stream instanceof VideoStream && effectiveSize(position) > 0) {
+            final int tier = tierOf((VideoStream) stream);
+            if (tier == 480 || tier == 720 || tier == 1080) {
+                if (minPositionForTier(tier) == position) {
+                    highlight = tier == 480 ? 0xFFFFB020 : (tier == 720 ? 0xFF22D3EE : 0xFFFF5CCF);
+                }
+            }
+        }
+        if (highlight != 0) {
+            sizeView.setTextColor(highlight);
+            qualityView.setTextColor(highlight);
+            sizeView.setTypeface(sizeView.getTypeface(), android.graphics.Typeface.BOLD);
+        } else {
+            sizeView.setTextColor((Integer) sizeView.getTag(R.id.stream_size));
+            qualityView.setTextColor((Integer) qualityView.getTag(R.id.stream_quality));
+            sizeView.setTypeface(android.graphics.Typeface.DEFAULT);
         }
 
         if (stream instanceof SubtitlesStream) {
