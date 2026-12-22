@@ -69,6 +69,10 @@ public class SelectChannelFragment extends DialogFragment {
     private SelectChannelAdapter channelAdapter;
     private String filterQuery = "";
 
+    /** Several channels can be ticked and added in one go (uids, in tap order). */
+    private final java.util.LinkedHashSet<Long> selectedIds = new java.util.LinkedHashSet<>();
+    private android.widget.Button addSelectedButton;
+
     public void setOnSelectedListener(final OnSelectedListener listener) {
         onSelectedListener = listener;
     }
@@ -112,6 +116,16 @@ public class SelectChannelFragment extends DialogFragment {
             }
         });
 
+        addSelectedButton = v.findViewById(R.id.add_selected_button);
+        addSelectedButton.setOnClickListener(b -> addSelected());
+        v.findViewById(R.id.select_all_button).setOnClickListener(b -> {
+            for (final SubscriptionEntity e : subscriptions) {
+                selectedIds.add(e.getUid());
+            }
+            channelAdapter.notifyDataSetChanged();
+            updateAddButton();
+        });
+
         progressBar = v.findViewById(R.id.progressBar);
         emptyView = v.findViewById(R.id.empty_state_view);
         progressBar.setVisibility(View.VISIBLE);
@@ -141,10 +155,33 @@ public class SelectChannelFragment extends DialogFragment {
     }
 
     private void clickedItem(final int position) {
+        if (position < 0 || position >= subscriptions.size()) {
+            return;
+        }
+        // tap = tick / untick; "Add selected" adds all ticked channels at once
+        final SubscriptionEntity entry = subscriptions.get(position);
+        if (!selectedIds.remove(entry.getUid())) {
+            selectedIds.add(entry.getUid());
+        }
+        channelAdapter.notifyItemChanged(position);
+        updateAddButton();
+    }
+
+    private void updateAddButton() {
+        if (addSelectedButton != null) {
+            addSelectedButton.setText("Add selected (" + selectedIds.size() + ")");
+            addSelectedButton.setEnabled(!selectedIds.isEmpty());
+        }
+    }
+
+    private void addSelected() {
         if (onSelectedListener != null) {
-            final SubscriptionEntity entry = subscriptions.get(position);
-            onSelectedListener
-                    .onChannelSelected(entry.getServiceId(), entry.getUrl(), entry.getName());
+            for (final SubscriptionEntity entry : allSubscriptions) {
+                if (selectedIds.contains(entry.getUid())) { // list order, not tap order
+                    onSelectedListener.onChannelSelected(
+                            entry.getServiceId(), entry.getUrl(), entry.getName());
+                }
+            }
         }
         dismiss();
     }
@@ -220,8 +257,10 @@ public class SelectChannelFragment extends DialogFragment {
         @Override
         public void onBindViewHolder(final SelectChannelItemHolder holder, final int position) {
             final SubscriptionEntity entry = subscriptions.get(position);
-            holder.titleView.setText(entry.getName());
-            holder.view.setOnClickListener(view -> clickedItem(position));
+            final boolean selected = selectedIds.contains(entry.getUid());
+            holder.titleView.setText((selected ? "\u2713  " : "") + entry.getName());
+            holder.view.setBackgroundColor(selected ? 0x4422D3EE : 0x00000000);
+            holder.view.setOnClickListener(view -> clickedItem(holder.getBindingAdapterPosition()));
             PicassoHelper.loadAvatar(entry.getAvatarUrl()).into(holder.thumbnailView);
         }
 
