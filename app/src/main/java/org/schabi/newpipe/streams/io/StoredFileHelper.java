@@ -48,6 +48,9 @@ public class StoredFileHelper implements Serializable {
     public String srcName;
     private String srcType;
 
+    /** True when srcName came from a trusted source (lightweight load): getName() then needs no query. */
+    private transient boolean cachedNameTrusted = false;
+
     public StoredFileHelper(final Context context, final Uri uri, final String mime) {
         if (FilePickerActivityHelper.isOwnFileUri(context, uri)) {
             ioFile = Utils.getFileForUri(uri);
@@ -164,6 +167,72 @@ public class StoredFileHelper implements Serializable {
     }
 
 
+    /**
+     * Same as the SAF constructor above, but WITHOUT any ContentResolver query (the normal one does
+     * about four per file: getName, permission check, getName, getType). The download service builds
+     * one of these per saved download in onCreate on the UI thread, which caused the recurring ANR
+     * after every service restart. The file name and type are taken from the values we already know,
+     * or guessed from the document id. Whether the file still exists is checked later, in the background.
+     */
+    public static StoredFileHelper lightweight(final Context context, @Nullable final Uri parent,
+                                               @NonNull final Uri path, final String tag,
+                                               @Nullable final String knownName,
+                                               @Nullable final String knownType)
+            throws IOException {
+        final String scheme = path.getScheme();
+        if (scheme == null || scheme.equalsIgnoreCase(ContentResolver.SCHEME_FILE)) {
+            return new StoredFileHelper(context, parent, path, tag); // plain file: cheap
+        }
+        return new StoredFileHelper(context, parent, path, tag, knownName, knownType, true);
+    }
+
+    private StoredFileHelper(final Context context, @Nullable final Uri parent,
+                             @NonNull final Uri path, final String tag,
+                             @Nullable final String knownName, @Nullable final String knownType,
+                             final boolean lightweightMarker) {
+        this.tag = tag;
+        this.source = path.toString();
+        this.context = context;
+        this.docFile = DocumentFile.fromSingleUri(context, path); // builds an object, no query
+
+        if (parent != null) {
+            if (!ContentResolver.SCHEME_FILE.equals(parent.getScheme())) {
+                this.docTree = DocumentFile.fromTreeUri(context, parent);
+            }
+            this.sourceTree = parent.toString();
+        }
+
+        this.srcName = knownName != null ? knownName : guessNameFromDocumentUri(path);
+        // a real file name has an extension; ids like "msf:1234" are not names -> ask the provider later
+        this.cachedNameTrusted = this.srcName != null && this.srcName.contains(".");
+        if (knownType != null) {
+            this.srcType = knownType;
+        } else {
+            final String ext = android.webkit.MimeTypeMap.getFileExtensionFromUrl(
+                    this.srcName == null ? "" : this.srcName.replace(" ", "_"));
+            final String guessed = ext == null || ext.isEmpty() ? null
+                    : android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                            ext.toLowerCase());
+            this.srcType = guessed == null ? DEFAULT_MIME : guessed;
+        }
+    }
+
+    @Nullable
+    private static String guessNameFromDocumentUri(@NonNull final Uri path) {
+        try {
+            final String id = android.provider.DocumentsContract.getDocumentId(path);
+            final int cut = Math.max(id.lastIndexOf('/'), id.lastIndexOf(':'));
+            return cut >= 0 ? id.substring(cut + 1) : id;
+        } catch (final Exception e) {
+            final String last = path.getLastPathSegment();
+            if (last == null) {
+                return null;
+            }
+            final int slash = last.lastIndexOf('/');
+            return slash >= 0 ? last.substring(slash + 1) : last;
+        }
+    }
+
     public static StoredFileHelper deserialize(@NonNull final StoredFileHelper storage,
                                                final Context context) throws IOException {
         final Uri treeUri = storage.sourceTree == null ? null : Uri.parse(storage.sourceTree);
@@ -172,8 +241,8 @@ public class StoredFileHelper implements Serializable {
             return new StoredFileHelper(treeUri, storage.srcName, storage.srcType, storage.tag);
         }
 
-        final StoredFileHelper instance = new StoredFileHelper(context, treeUri,
-                Uri.parse(storage.source), storage.tag);
+        final StoredFileHelper instance = lightweight(context, treeUri,
+                Uri.parse(storage.source), storage.tag, storage.srcName, storage.srcType);
 
         // under SAF, if the target document is deleted, conserve the filename and mime
         if (instance.srcName == null) {
@@ -386,12 +455,20 @@ public class StoredFileHelper implements Serializable {
             return ioFile.getName();
         }
 
+        if (cachedNameTrusted) {
+            return srcName; // no ContentResolver query on the UI thread
+        }
+
         final String name = docFile.getName();
         return name == null ? srcName : name;
     }
 
     public String getType() {
         if (source == null || docFile == null) {
+            return srcType;
+        }
+
+        if (cachedNameTrusted && srcType != null) {
             return srcType;
         }
 
