@@ -25,14 +25,24 @@ public final class StreamFilters {
         }
 
         if ("original".equals(preferredLanguage)) {
-            for (final String marker : Arrays.asList("original", "default")) {
-                final List<AudioStream> marked = audioStreams.stream()
-                        .filter(stream -> Objects.toString(stream.getAudioTrackName(), "")
-                                .toLowerCase(Locale.ROOT).contains(marker))
-                        .collect(Collectors.toList());
-                if (!marked.isEmpty()) {
-                    return marked;
-                }
+            // strongest signal first: YouTube's own marker in the stream URL (not translated text)
+            final List<AudioStream> markedOriginal = audioStreams.stream()
+                    .filter(stream -> AudioTrackKind.fromUrl(stream.getContent())
+                            == AudioTrackKind.Kind.ORIGINAL)
+                    .collect(Collectors.toList());
+            if (!markedOriginal.isEmpty()) {
+                return markedOriginal;
+            }
+            final List<AudioStream> originalStreams = audioStreams.stream()
+                    .filter(stream -> {
+                        final String trackName = stream.getAudioTrackName();
+                        if (trackName == null) return true;
+                        final String nameLower = trackName.toLowerCase();
+                        return nameLower.contains("original") || nameLower.contains("default");
+                    })
+                    .collect(Collectors.toList());
+            if (!originalStreams.isEmpty()) {
+                return originalStreams;
             }
             final List<AudioStream> noTrackInfoStreams = audioStreams.stream()
                     .filter(stream -> stream.getAudioTrackId() == null)
@@ -40,7 +50,15 @@ public final class StreamFilters {
             if (!noTrackInfoStreams.isEmpty()) {
                 return noTrackInfoStreams;
             }
-            return audioStreams;
+            // nothing is clearly "original": at least never default to a dubbed/described track
+            final List<AudioStream> notDubbed = audioStreams.stream()
+                    .filter(stream -> {
+                        final AudioTrackKind.Kind kind = AudioTrackKind.fromUrl(stream.getContent());
+                        return kind != AudioTrackKind.Kind.DUBBED
+                                && kind != AudioTrackKind.Kind.DESCRIPTIVE;
+                    })
+                    .collect(Collectors.toList());
+            return notDubbed.isEmpty() ? audioStreams : notDubbed;
         }
 
         final List<AudioStream> matchedStreams = audioStreams.stream()
