@@ -193,7 +193,21 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
     private var newCounts: Map<Long, Int> = emptyMap()
     private var lastEntities: List<org.schabi.newpipe.database.subscription.SubscriptionEntity> = emptyList()
 
+    private var groupListReported = false
+
     private fun rebuildItems() {
+        // visible proof of WHICH group this list belongs to, plus a Recent errors line (diagnostics)
+        activity?.supportActionBar?.subtitle = "${lastEntities.size} channels"
+        if (!groupListReported && lastEntities.isNotEmpty()) {
+            groupListReported = true
+            context?.let {
+                org.schabi.newpipe.error.RecentErrors.recordNote(
+                    it, "Group list",
+                    "groupId=$groupId name='$groupName' channels=${lastEntities.size}",
+                    lastEntities.take(15).joinToString { e -> e.name ?: "?" }
+                )
+            }
+        }
         val sorted = lastEntities.sortedWith(
             compareByDescending<org.schabi.newpipe.database.subscription.SubscriptionEntity> { newCounts[it.uid] ?: 0 }
                 .thenBy { it.name?.lowercase() ?: "" }
