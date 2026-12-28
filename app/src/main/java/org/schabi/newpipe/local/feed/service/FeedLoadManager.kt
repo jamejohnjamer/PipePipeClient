@@ -276,11 +276,13 @@ class FeedLoadManager(private val context: Context) {
         cancelSignal.set(true)
     }
 
-    private fun broadcastProgress() {
+    private fun broadcastProgress(channelName: String = "") {
         FeedEventManager.postEvent(
             FeedEventManager.Event.ProgressEvent(
                 currentProgress.get(),
-                maxProgress.get()
+                maxProgress.get(),
+                0,
+                channelName
             )
         )
     }
@@ -308,9 +310,10 @@ class FeedLoadManager(private val context: Context) {
     private inner class NotificationConsumer : Consumer<Notification<FeedUpdateInfo>> {
         override fun accept(item: Notification<FeedUpdateInfo>) {
             currentProgress.incrementAndGet()
-            notificationUpdater.onNext(item.value?.name.orEmpty())
+            val channelName = item.value?.name.orEmpty()
+            notificationUpdater.onNext(channelName)
 
-            broadcastProgress()
+            broadcastProgress(channelName)
         }
     }
 
