@@ -754,7 +754,8 @@ class FeedFragment : BaseStateFragment<FeedState>(), BackPressable {
             progressState.maxProgress == -1
 
         feedBinding.loadingProgressText.text = if (!isIndeterminate) {
-            "Refreshing channels ${progressState.currentProgress}/${progressState.maxProgress}"
+            "Refreshing channels ${progressState.currentProgress}/${progressState.maxProgress}" +
+                (if (progressState.channelName.isNotEmpty()) "\n${progressState.channelName}" else "")
         } else if (progressState.progressMessage > 0) {
             getString(progressState.progressMessage)
         } else {
