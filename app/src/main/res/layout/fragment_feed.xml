@@ -114,6 +114,40 @@
         android:visibility="gone"
         tools:visibility="visible" />
 
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <ProgressBar
+            android:id="@+id/loading_progress_bar"
+            style="@style/Widget.AppCompat.ProgressBar.Horizontal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:indeterminate="true"
+            android:minWidth="128dp"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <org.schabi.newpipe.views.NewPipeTextView
+            android:id="@+id/loading_progress_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxLines="3"
+            android:ellipsize="end"
+            android:layout_marginTop="8dp"
+            android:text="∞/∞"
+            android:textAppearance="@style/TextAppearance.AppCompat.Title"
+            android:textSize="16sp"
+            android:visibility="gone"
+            tools:text="1/120"
+            tools:visibility="visible" />
+    </LinearLayout>
+
     <!--ERROR PANEL-->
     <include
         android:id="@+id/error_panel"
@@ -139,27 +173,5 @@
         android:layout_height="4dp"
         android:layout_alignParentTop="true"
         android:background="?attr/toolbar_shadow" />
-
-    <!-- Feed refresh progress (restored: upstream 5.7.0 removed these views) -->
-    <ProgressBar
-        android:id="@+id/loading_progress_bar"
-        style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_alignParentBottom="true"
-        android:visibility="gone" />
-
-    <org.schabi.newpipe.views.NewPipeTextView
-        android:id="@+id/loading_progress_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_above="@id/loading_progress_bar"
-        android:layout_centerHorizontal="true"
-        android:layout_marginBottom="8dp"
-        android:background="?android:attr/windowBackground"
-        android:gravity="center"
-        android:padding="8dp"
-        android:textSize="14sp"
-        android:visibility="gone" />
 
 </RelativeLayout>
