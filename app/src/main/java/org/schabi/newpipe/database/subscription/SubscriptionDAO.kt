@@ -37,10 +37,10 @@ abstract class SubscriptionDAO : BasicDAO<SubscriptionEntity> {
         """
         SELECT * FROM subscriptions s
 
-        LEFT JOIN feed_group_subscription_join fgs
-        ON s.uid = fgs.subscription_id
-
-        WHERE (fgs.group_id = :currentGroupId)
+        WHERE s.uid IN (
+            SELECT subscription_id FROM feed_group_subscription_join
+            WHERE group_id = :currentGroupId
+        )
 
         ORDER BY name COLLATE NOCASE ASC
         """
@@ -54,10 +54,10 @@ abstract class SubscriptionDAO : BasicDAO<SubscriptionEntity> {
         """
         SELECT * FROM subscriptions s
 
-        LEFT JOIN feed_group_subscription_join fgs
-        ON s.uid = fgs.subscription_id
-
-        WHERE (fgs.group_id = :currentGroupId)
+        WHERE s.uid IN (
+            SELECT subscription_id FROM feed_group_subscription_join
+            WHERE group_id = :currentGroupId
+        )
         AND s.name LIKE '%' || :filter || '%'
 
         ORDER BY name COLLATE NOCASE ASC
