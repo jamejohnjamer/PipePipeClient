@@ -130,6 +130,49 @@ public class StreamItemAdapter<T extends Stream, U extends Stream> extends BaseA
         }
     }
 
+    /** 1 = up to 70 kbps, 2 = 71-160 kbps, 3 = above, 0 = unknown bitrate. */
+    private static int audioTierOf(final AudioStream a) {
+        final int kbps = a.getAverageBitrate();
+        if (kbps <= 0) {
+            return 0;
+        }
+        return kbps <= 70 ? 1 : (kbps <= 160 ? 2 : 3);
+    }
+
+    /**
+     * Smallest known audio inside a bitrate tier. When some tracks are marked "original" (YouTube's
+     * marker in the URL) only those compete, so a small dubbed track never wins the highlight.
+     */
+    private int minAudioPositionForTier(final int tier) {
+        boolean anyOriginal = false;
+        for (int i = 0; i < getCount(); i++) {
+            final T c = getItem(i);
+            if (c instanceof AudioStream && AudioTrackKind.fromUrl(c.getContent())
+                    == AudioTrackKind.Kind.ORIGINAL) {
+                anyOriginal = true;
+                break;
+            }
+        }
+        int best = -1;
+        long bestSize = Long.MAX_VALUE;
+        for (int i = 0; i < getCount(); i++) {
+            final T c = getItem(i);
+            if (!(c instanceof AudioStream) || audioTierOf((AudioStream) c) != tier) {
+                continue;
+            }
+            if (anyOriginal && AudioTrackKind.fromUrl(c.getContent())
+                    != AudioTrackKind.Kind.ORIGINAL) {
+                continue;
+            }
+            final long size = effectiveSize(i);
+            if (size > 0 && size < bestSize) {
+                bestSize = size;
+                best = i;
+            }
+        }
+        return best;
+    }
+
     /** Position of the smallest known download inside one resolution tier, or -1. */
     private int minPositionForTier(final int tier) {
         int best = -1;
@@ -231,6 +274,13 @@ public class StreamItemAdapter<T extends Stream, U extends Stream> extends BaseA
                 if (minPositionForTier(tier) == position) {
                     highlight = tier == 480 ? 0xFFFFB020 : (tier == 720 ? 0xFF22D3EE : 0xFFFF5CCF);
                 }
+            }
+        }
+        // Audio list: smallest known size inside each bitrate tier (<=70, 71-160, >160 kbps)
+        if (highlight == 0 && stream instanceof AudioStream && effectiveSize(position) > 0) {
+            final int audioTier = audioTierOf((AudioStream) stream);
+            if (audioTier > 0 && minAudioPositionForTier(audioTier) == position) {
+                highlight = audioTier == 1 ? 0xFFFFB020 : (audioTier == 2 ? 0xFF22D3EE : 0xFFFF5CCF);
             }
         }
         if (highlight != 0) {
