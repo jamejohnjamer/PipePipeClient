@@ -245,7 +245,7 @@ class SubscriptionListFragment : BaseStateFragment<FeedState>() {
         )
 
         disposables.add(
-            subscriptionManager.getSubscriptions(
+            subscriptionManager.getSubscriptionsForGroup(
                 currentGroupId = groupId,
                 filterQuery = currentQuery
             )
