@@ -550,12 +550,14 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         org.schabi.newpipe.error.DiagSampler.stop();
+        org.schabi.newpipe.error.StallWatchdog.stop();
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         org.schabi.newpipe.error.DiagSampler.start(this);
+        org.schabi.newpipe.error.StallWatchdog.start(this);
         assureCorrectAppLanguage(this);
         // Change the date format to match the selected language on resume
         Localization.initPrettyTime(Localization.resolvePrettyTime(getApplicationContext()));
