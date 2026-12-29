@@ -106,16 +106,23 @@ object RecentErrors {
         }
         AlertDialog.Builder(context)
             .setTitle("Recent errors (last $MAX_ENTRIES)")
-            .setMessage(text)
+            .setMessage(text + StallWatchdog.report(context, false))
             .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton("Clear") { _, _ -> clear(context) }
+            .setNeutralButton("Clear") { _, _ ->
+                clear(context)
+                StallWatchdog.clear(context)
+            }
             .setNegativeButton("Copy all") { _, _ ->
                 val full = entries.joinToString("\n\n----\n\n") {
                     val whenText = DateFormat.format("yyyy-MM-dd HH:mm:ss", Date(it.time))
                     "$whenText [${it.action}] ${it.request}\n${it.summary}\n${it.detail}"
                 }
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("PipePipe recent errors", full))
+                cm.setPrimaryClip(
+                    android.content.ClipData.newPlainText(
+                        "PipePipe recent errors", full + StallWatchdog.report(context, true)
+                    )
+                )
             }
             .show()
     }
