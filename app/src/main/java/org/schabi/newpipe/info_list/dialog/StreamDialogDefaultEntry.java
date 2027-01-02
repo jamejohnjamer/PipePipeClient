@@ -135,6 +135,10 @@ public enum StreamDialogDefaultEntry {
                     })
     ),
 
+    VIDEO_INTELLIGENCE(R.string.video_intelligence, (fragment, item) ->
+            org.schabi.newpipe.util.VideoIntelligence.launchFromItem(
+                    fragment.requireContext(), item)),
+
     OPEN_IN_BROWSER(R.string.open_in_browser, (fragment, item) ->
             ShareUtils.openUrlInBrowser(fragment.requireContext(), item.getUrl())),
 
