@@ -789,6 +789,13 @@ public final class VideoDetailFragment
         binding.detailControlsDownload.setOnClickListener(this);
         binding.detailControlsDownload.setOnLongClickListener(this);
         binding.detailControlsShare.setOnClickListener(this);
+        // long-press Share = Video Intelligence (copies the analysis prompt + opens the share sheet)
+        binding.detailControlsShare.setOnLongClickListener(v -> {
+            if (currentInfo != null) {
+                org.schabi.newpipe.util.VideoIntelligence.launchFromInfo(requireContext(), currentInfo);
+            }
+            return true;
+        });
         binding.detailControlsOpenInBrowser.setOnClickListener(this);
         binding.detailControlsStartSleepTimer.setOnClickListener(this);
         binding.detailControlsCastPipepipe.setOnClickListener(this);
