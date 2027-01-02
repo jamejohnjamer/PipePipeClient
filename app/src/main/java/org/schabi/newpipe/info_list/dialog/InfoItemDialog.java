@@ -330,6 +330,7 @@ public final class InfoItemDialog {
                     StreamDialogDefaultEntry.DOWNLOAD,
                     StreamDialogDefaultEntry.APPEND_PLAYLIST,
                     StreamDialogDefaultEntry.SHARE,
+                    StreamDialogDefaultEntry.VIDEO_INTELLIGENCE,
                     StreamDialogDefaultEntry.OPEN_IN_BROWSER
             );
             addMarkAsWatchedEntryIfNeeded();
